@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 
 final class OverlayPanel: NSPanel {
     init() {
@@ -20,36 +21,30 @@ final class OverlayPanel: NSPanel {
 }
 
 /// Owns the floating glass panel. Never activates, never takes focus.
+///
+/// The panel is created on demand and destroyed as soon as it is hidden:
+/// its backing store (width × height × 4 bytes × Retina scale²) is by far the
+/// largest allocation in the app, so idle memory stays at the framework baseline.
 final class OverlayController {
     private let radius: CGFloat = 18
-    private let panel = OverlayPanel()
-    private let effect = NSVisualEffectView()
-    private let sheet = SheetView()
+    private var panel: OverlayPanel?
+    private var effect: NSVisualEffectView?
+    private var sheet: SheetView?
     private var generation = 0
     private(set) var isVisible = false
 
-    init() {
-        effect.material = .hudWindow
-        effect.blendingMode = .behindWindow
-        effect.state = .active
-        effect.maskImage = Self.mask(radius)
-        sheet.cornerRadius = radius
-        sheet.autoresizingMask = [.width, .height]
-        effect.addSubview(sheet)
-        panel.contentView = effect
-    }
-
     func show(_ c: SheetContent) {
         generation += 1
+        let p = panel ?? makePanel()
         place(c)
         if !isVisible {
             isVisible = true
-            panel.alphaValue = 0
-            panel.orderFrontRegardless()
+            p.alphaValue = 0
+            p.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0.14
                 ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                panel.animator().alphaValue = 1
+                p.animator().alphaValue = 1
             }
         }
     }
@@ -60,21 +55,48 @@ final class OverlayController {
     }
 
     func hide() {
-        guard isVisible else { return }
+        guard isVisible, let p = panel else { return }
         isVisible = false
         generation += 1
         let gen = generation
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = 0.09
-            panel.animator().alphaValue = 0
+            p.animator().alphaValue = 0
         }, completionHandler: { [weak self] in
             guard let self, self.generation == gen else { return }
-            self.panel.orderOut(nil)
-            self.sheet.clear()
+            self.teardown()
         })
     }
 
+    private func makePanel() -> OverlayPanel {
+        let p = OverlayPanel()
+        let e = NSVisualEffectView()
+        e.material = .hudWindow
+        e.blendingMode = .behindWindow
+        e.state = .active
+        e.maskImage = Self.mask(radius)
+        let s = SheetView()
+        s.cornerRadius = radius
+        s.autoresizingMask = [.width, .height]
+        e.addSubview(s)
+        p.contentView = e
+        panel = p; effect = e; sheet = s
+        return p
+    }
+
+    private func teardown() {
+        panel?.orderOut(nil)
+        panel?.contentView = nil
+        panel?.close()
+        panel = nil; effect = nil; sheet = nil
+        // Hand freed pages back to the OS so the footprint actually drops.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            _ = malloc_zone_pressure_relief(nil, 0)
+        }
+    }
+
     private func place(_ c: SheetContent) {
+        guard let panel, let effect, let sheet else { return }
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
         guard let vf = screen?.visibleFrame else { return }

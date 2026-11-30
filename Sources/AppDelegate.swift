@@ -39,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let store = ShortcutStore()
     private var permissionTimer: Timer?
     private var currentApp: NSRunningApplication?
+    private var iconCache: (pid: pid_t, image: NSImage?)?
 
     private static let delayKey = "holdDelay"
     private var holdDelay: TimeInterval {
@@ -79,7 +80,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.store.clear()
         }
 
-        startWhenTrusted(prompt: true)
+        if ProcessInfo.processInfo.environment["KEYPROMPT_DEMO"] != nil {
+            runDemo()
+        } else {
+            startWhenTrusted(prompt: true)
+        }
     }
 
     // MARK: - Permission
@@ -111,9 +116,75 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func content(for app: NSRunningApplication) -> SheetContent {
         let groups = store.cached(app.processIdentifier)
         return SheetContent(appName: app.localizedName ?? "当前应用",
-                            icon: app.icon,
+                            icon: thumbnail(for: app),
                             groups: groups ?? [],
                             message: groups == nil ? "正在读取菜单…" : nil)
+    }
+
+    /// A 26pt bitmap of the app icon. Avoids `NSRunningApplication.icon`, which
+    /// decodes and keeps every representation up to 1024px for the app's lifetime.
+    private func thumbnail(for app: NSRunningApplication) -> NSImage? {
+        if let c = iconCache, c.pid == app.processIdentifier { return c.image }
+        var image: NSImage?
+        if let url = app.bundleURL ?? app.executableURL {
+            let src = NSWorkspace.shared.icon(forFile: url.path)
+            let pt: CGFloat = 26
+            let px = Int(pt * (NSScreen.main?.backingScaleFactor ?? 2))
+            if let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px,
+                                          bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                          colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) {
+                rep.size = NSSize(width: pt, height: pt)
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+                src.draw(in: NSRect(x: 0, y: 0, width: pt, height: pt))
+                NSGraphicsContext.restoreGraphicsState()
+                let img = NSImage(size: rep.size)
+                img.addRepresentation(rep)
+                image = img
+            }
+        }
+        iconCache = (app.processIdentifier, image)
+        return image
+    }
+
+    // MARK: - Demo (used by CI to screenshot the panel and measure memory)
+
+    private func runDemo() {
+        let finder = NSWorkspace.shared.icon(forFile: "/System/Library/CoreServices/Finder.app")
+        func s(_ t: String, _ m: String, _ k: String, _ on: Bool = true) -> Shortcut {
+            Shortcut(title: t, modifiers: m, key: k, enabled: on)
+        }
+        let groups = [
+            ShortcutGroup(title: "文件", items: [
+                s("新建 Finder 窗口", "⌘", "N"), s("新建文件夹", "⇧⌘", "N"), s("新建标签页", "⌘", "T"),
+                s("打开", "⌘", "O"), s("关闭窗口", "⌘", "W"), s("显示简介", "⌘", "I"),
+                s("复制", "⌘", "D", false), s("制作替身", "⌃⌘", "A", false), s("在访达中显示", "⌘", "R", false),
+                s("移到废纸篓", "⌘", "⌫", false), s("查找", "⌘", "F"),
+            ]),
+            ShortcutGroup(title: "编辑", items: [
+                s("撤销", "⌘", "Z"), s("重做", "⇧⌘", "Z"), s("剪切", "⌘", "X", false), s("拷贝", "⌘", "C", false),
+                s("粘贴", "⌘", "V"), s("全选", "⌘", "A"), s("显示剪贴板", "", "", true),
+                s("表情与符号", "⌃⌘", "Space"),
+            ].filter { !$0.key.isEmpty }),
+            ShortcutGroup(title: "显示", items: [
+                s("为图标", "⌘", "1"), s("为列表", "⌘", "2"), s("为分栏", "⌘", "3"), s("为画廊", "⌘", "4"),
+                s("隐藏边栏", "⌃⌘", "S"), s("显示预览", "⇧⌘", "P"), s("隐藏工具栏", "⌥⌘", "T"),
+                s("显示路径栏", "⌥⌘", "P"), s("显示状态栏", "⌘", "/"), s("查看显示选项", "⌘", "J"),
+                s("进入全屏幕", "⌃⌘", "F"),
+            ]),
+            ShortcutGroup(title: "前往", items: [
+                s("返回", "⌘", "["), s("前进", "⌘", "]"), s("上层文件夹", "⌘", "↑"), s("最近使用", "⇧⌘", "F"),
+                s("文稿", "⇧⌘", "O"), s("桌面", "⇧⌘", "D"), s("下载", "⌥⌘", "L"), s("个人", "⇧⌘", "H"),
+                s("电脑", "⇧⌘", "C"), s("隔空投送", "⇧⌘", "R"), s("应用程序", "⇧⌘", "A"),
+                s("实用工具", "⇧⌘", "U"), s("前往文件夹…", "⇧⌘", "G"), s("连接服务器…", "⌘", "K"),
+            ]),
+            ShortcutGroup(title: "窗口", items: [
+                s("最小化", "⌘", "M"), s("显示上一个标签页", "⌃⇧", "⇥"), s("显示下一个标签页", "⌃", "⇥"),
+            ]),
+        ]
+        let content = SheetContent(appName: "访达", icon: finder, groups: groups, message: nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.overlay.show(content) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 7) { [weak self] in self?.overlay.hide() }
     }
 
     // MARK: - Status menu

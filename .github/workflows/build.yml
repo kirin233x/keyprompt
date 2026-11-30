@@ -9,11 +9,28 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+
       - name: Build
         run: ./build.sh
-      - name: Package
-        run: cd build && ditto -c -k --keepParent KeyPrompt.app KeyPrompt.zip
+
+      - name: Measure memory & screenshot (demo mode)
+        run: |
+          KEYPROMPT_DEMO=1 build/KeyPrompt.app/Contents/MacOS/KeyPrompt &
+          PID=$!
+          mem() { echo "== $1"; footprint "$PID" 2>/dev/null | grep -iE "footprint|^KeyPrompt" | head -3 || true; ps -o rss= -p "$PID" | awk '{printf "RSS: %.1f MB\n", $1/1024}'; }
+          sleep 2.5; mem "idle (before panel)"
+          sleep 2;   mem "panel visible"; screencapture -x build/shot.png || true
+          sleep 5;   mem "after hide"
+          kill "$PID" || true
+          if [ -f build/shot.png ]; then sips -Z 1600 build/shot.png --out build/shot.png >/dev/null; fi
+
       - uses: actions/upload-artifact@v4
         with:
-          name: KeyPrompt
-          path: build/KeyPrompt.zip
+          name: KeyPrompt-dmg
+          path: build/KeyPrompt.dmg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshot
+          path: build/shot.png
+          if-no-files-found: ignore

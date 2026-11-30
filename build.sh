@@ -23,6 +23,17 @@ lipo -create "${bins[@]}" -output "$APP/Contents/MacOS/KeyPrompt"
 strip -x "$APP/Contents/MacOS/KeyPrompt"
 rm -f "${bins[@]}"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+iconutil -c icns Resources/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 codesign --force --sign - "$APP"
-
 echo "Built $APP ($(du -sh "$APP" | cut -f1))"
+
+# Drag-to-install disk image
+if [[ "${DMG:-1}" == "1" ]]; then
+  STAGE=build/dmg
+  mkdir -p "$STAGE"
+  cp -R "$APP" "$STAGE/"
+  ln -s /Applications "$STAGE/Applications"
+  hdiutil create -quiet -volname KeyPrompt -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov build/KeyPrompt.dmg
+  rm -rf "$STAGE"
+  echo "Built build/KeyPrompt.dmg ($(du -h build/KeyPrompt.dmg | cut -f1))"
+fi

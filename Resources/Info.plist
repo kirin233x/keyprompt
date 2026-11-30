@@ -4,6 +4,8 @@
 <dict>
     <key>CFBundleExecutable</key>
     <string>KeyPrompt</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>app.keyprompt.KeyPrompt</string>
     <key>CFBundleName</key>
