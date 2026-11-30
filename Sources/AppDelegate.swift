@@ -44,7 +44,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static let delayKey = "holdDelay"
     private var holdDelay: TimeInterval {
         get { (UserDefaults.standard.object(forKey: Self.delayKey) as? Double) ?? 0.5 }
-        set { UserDefaults.standard.set(newValue, forKey: Self.delayKey); detector.delay = newValue }
+        set { UserDefaults.standard.set(newValue, forKey: Self.delayKey); detector.delay = newValue; restartDetector() }
+    }
+
+    private static let triggerKey = "trigger"
+    private var trigger: Trigger {
+        get { Trigger(rawValue: UserDefaults.standard.string(forKey: Self.triggerKey) ?? "") ?? .escape }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: Self.triggerKey); detector.trigger = newValue; restartDetector() }
+    }
+
+    private func restartDetector() {
+        if AXIsProcessTrusted() && permissionTimer == nil { detector.start() }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -59,10 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = menu
 
         detector.delay = holdDelay
-        detector.onBegin = { [weak self] in
-            guard let app = NSWorkspace.shared.frontmostApplication else { return }
-            self?.store.refresh(app.processIdentifier)
-        }
+        detector.trigger = trigger
         detector.onTrigger = { [weak self] in self?.present() }
         detector.onEnd = { [weak self] in self?.overlay.hide() }
 
@@ -199,7 +206,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
 
-        let title = NSMenuItem(title: "KeyPrompt — 长按 ⌘ 查看快捷键", action: nil, keyEquivalent: "")
+        let title = NSMenuItem(title: "KeyPrompt — \(trigger.title)查看快捷键", action: nil, keyEquivalent: "")
         title.isEnabled = false
         menu.addItem(title)
         menu.addItem(.separator())
@@ -208,6 +215,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(item("⚠︎ 授予辅助功能权限…", #selector(openAccessibility)))
             menu.addItem(.separator())
         }
+
+        let triggerItem = NSMenuItem(title: "触发方式", action: nil, keyEquivalent: "")
+        let tsub = NSMenu()
+        for t in Trigger.allCases {
+            let i = item(t.title, #selector(setTrigger(_:)))
+            i.representedObject = t.rawValue
+            i.state = t == trigger ? .on : .off
+            tsub.addItem(i)
+        }
+        triggerItem.submenu = tsub
+        menu.addItem(triggerItem)
 
         let delayItem = NSMenuItem(title: "长按时长", action: nil, keyEquivalent: "")
         let sub = NSMenu()
@@ -234,6 +252,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
         i.target = self
         return i
+    }
+
+    @objc private func setTrigger(_ sender: NSMenuItem) {
+        if let raw = sender.representedObject as? String, let t = Trigger(rawValue: raw) { trigger = t }
     }
 
     @objc private func setDelay(_ sender: NSMenuItem) {
