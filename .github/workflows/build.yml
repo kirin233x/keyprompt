@@ -15,17 +15,18 @@ jobs:
 
       - name: Measure memory & screenshot (demo mode)
         run: |
-          KEYPROMPT_DEMO=1 build/KeyPrompt.app/Contents/MacOS/KeyPrompt &
+          KEYPROMPT_DEMO=1 build/KeyPrompt.app/Contents/MacOS/KeyPrompt > build/demo.log 2>&1 &
           PID=$!
-          mem() { echo "== $1"; footprint "$PID" 2>/dev/null | grep -iE "footprint|^KeyPrompt" | head -3 || true; ps -o rss= -p "$PID" | awk '{printf "RSS: %.1f MB\n", $1/1024}'; }
-          sleep 2.5; mem "idle (before panel)"
-          sleep 2;   mem "panel visible"; screencapture -x build/shot.png || true
-          sleep 5;   mem "after hide"
+          mem() { echo "== $1"; footprint "$PID" 2>/dev/null | grep -iE "footprint" | head -2 || true; }
+          wait_for() { for i in $(seq 1 60); do grep -q "$1" build/demo.log && return 0; sleep 0.5; done; echo "timeout waiting for $1"; }
+          sleep 1.5; mem "idle (before panel)"
+          wait_for DEMO-SHOWN; mem "panel visible"; screencapture -x build/shot.png || true
+          wait_for DEMO-HIDDEN; mem "after hide"
           kill "$PID" || true
           if [ -f build/shot.png ]; then
             sips -g pixelWidth -g pixelHeight build/shot.png
             cp build/shot.png build/crop.png
-            sips -c 760 1280 build/crop.png >/dev/null
+            sips -c 700 1024 build/crop.png >/dev/null
             sips -s format jpeg -s formatOptions 60 build/crop.png --out build/crop.jpg >/dev/null
             echo "SHOT-BEGIN"; base64 -b 120 -i build/crop.jpg; echo "SHOT-END"
             sips -Z 1600 build/shot.png --out build/shot.png >/dev/null

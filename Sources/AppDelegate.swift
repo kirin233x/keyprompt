@@ -183,8 +183,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             ]),
         ]
         let content = SheetContent(appName: "访达", icon: finder, groups: groups, message: nil)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.overlay.show(content) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 7) { [weak self] in self?.overlay.hide() }
+        func signal(_ s: String) { print(s); fflush(stdout) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            self?.overlay.show(content)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { signal("DEMO-SHOWN") }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 7) { [weak self] in
+            self?.overlay.hide()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { signal("DEMO-HIDDEN") }
+        }
     }
 
     // MARK: - Status menu
