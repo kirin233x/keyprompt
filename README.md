@@ -3,7 +3,7 @@
 长按 **⌘** 弹出当前应用的快捷键速查，松开即消失。只在菜单栏留一个 ⌘ 图标，没有主界面。
 
 - **无需适配**：通过 macOS 辅助功能 API 实时读取前台应用的菜单栏，任何 App 都能用，菜单里有的快捷键都会列出
-- **轻**：纯 AppKit 原生实现，没有 Electron、WebView 或 SwiftUI。整个 App 只有几百 KB，常驻内存约 15–25 MB，空闲时 CPU 为 0
+- **轻**：纯 AppKit 原生实现，没有 Electron、WebView 或 SwiftUI。程序本体约 250 KB，实测空闲内存约 10 MB（活动监视器口径），面板用完即销毁，空闲时 CPU 为 0
 - **不打扰**：面板不抢焦点，也不拦截鼠标。⌘C、⌘ 点击这类正常操作不会触发；按住 ⌘ 后只要按下其他键或点击鼠标，就会取消
 - 磨砂玻璃面板，跟随系统深浅色。列数按屏幕和内容自动平衡，字号紧凑
 
@@ -19,10 +19,13 @@
 open build/KeyPrompt.app
 ```
 
-产物在 `build/KeyPrompt.app`，可以直接拖进「应用程序」。每次 push，GitHub Actions 也会自动构建一份 zip（见 Actions → build → Artifacts）。
+产物是 `build/KeyPrompt.app` 和可拖拽安装的 `build/KeyPrompt.dmg`。每次 push，GitHub Actions 都会自动构建 DMG（Actions → build → Artifacts → KeyPrompt-dmg），并在真机上截图、测量内存。
+
+图标源文件是 `Design/AppIcon.svg`。
 
 ## 首次使用
 
+0. 打开 DMG，把 KeyPrompt 拖进「应用程序」。因为没有 Apple 开发者签名，第一次打开前需要在终端运行 `xattr -dr com.apple.quarantine /Applications/KeyPrompt.app`，或者双击后到「系统设置 → 隐私与安全性」点「仍要打开」
 1. 启动后系统会请求 **辅助功能** 权限，在「系统设置 → 隐私与安全性 → 辅助功能」中勾选 KeyPrompt。授权后自动生效，无需重启
 2. 在任意应用里长按 ⌘（默认 0.5 秒）
 
