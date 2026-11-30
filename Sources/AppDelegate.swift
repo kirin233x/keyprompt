@@ -206,7 +206,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
 
-        let title = NSMenuItem(title: "KeyPrompt — \(trigger.title)查看快捷键", action: nil, keyEquivalent: "")
+        let title = NSMenuItem(title: "KeyPrompt — \(trigger.title) 查看快捷键", action: nil, keyEquivalent: "")
         title.isEnabled = false
         menu.addItem(title)
         menu.addItem(.separator())
