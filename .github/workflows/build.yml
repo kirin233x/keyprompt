@@ -22,7 +22,14 @@ jobs:
           sleep 2;   mem "panel visible"; screencapture -x build/shot.png || true
           sleep 5;   mem "after hide"
           kill "$PID" || true
-          if [ -f build/shot.png ]; then sips -Z 1600 build/shot.png --out build/shot.png >/dev/null; fi
+          if [ -f build/shot.png ]; then
+            sips -g pixelWidth -g pixelHeight build/shot.png
+            cp build/shot.png build/crop.png
+            sips -c 760 1280 build/crop.png >/dev/null
+            sips -s format jpeg -s formatOptions 60 build/crop.png --out build/crop.jpg >/dev/null
+            echo "SHOT-BEGIN"; base64 -b 120 -i build/crop.jpg; echo "SHOT-END"
+            sips -Z 1600 build/shot.png --out build/shot.png >/dev/null
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
